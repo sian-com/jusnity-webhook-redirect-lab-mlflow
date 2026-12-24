@@ -1,4 +1,4 @@
-name: jusnity-webhook-redirect-lab
+name: jusnity-webhook-redirect-lab-main
 
 services:
   # 修正の対象。外部へ出られない2つのネットワークだけにつながる
@@ -61,7 +61,7 @@ services:
       - "127.0.0.1:${LAB_PORT:-50040}:8080"
       - "127.0.0.1:${LAB_DESK_PORT:-50041}:8000"
     networks:
-      edge: {}
+      edge: {} # 端末からの入口のため、desk だけは通常のネットワークにもつながる（外部への問い合わせや中継はしない）
       public_side:
         ipv4_address: 198.51.100.53
       private_side:

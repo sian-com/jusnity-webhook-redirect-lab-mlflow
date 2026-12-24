@@ -35,7 +35,7 @@ def split_url(url):
 def resolve(host, port):
     try:
         found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except (OSError, UnicodeError):
+    except (OSError, ValueError):
         raise DestinationError("name_not_found")
     return list(dict.fromkeys(item[4][0] for item in found))
 

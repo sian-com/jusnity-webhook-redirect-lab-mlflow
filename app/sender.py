@@ -46,5 +46,5 @@ def deliver(url, payload):
         return Delivery(False, error="too_many_redirects")
     except DestinationError as e:
         return Delivery(False, error=str(e))
-    except (OSError, http.client.HTTPException):
+    except (OSError, ValueError, http.client.HTTPException):  # 不正な転送先や、送れない文字の URL も、この1件の失敗として扱う
         return Delivery(False, error="delivery_failed")
