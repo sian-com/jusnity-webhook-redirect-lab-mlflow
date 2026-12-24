@@ -1,0 +1,81 @@
+name: jusnity-webhook-redirect-lab
+
+services:
+  # 修正の対象。外部へ出られない2つのネットワークだけにつながる
+  relay:
+    build: ./app
+    environment:
+      LAB_ADMIN_TOKEN: ${LAB_ADMIN_TOKEN:-lab-admin-demo-token}
+      LAB_MEMBER_TOKEN: ${LAB_MEMBER_TOKEN:-lab-member-demo-token}
+      # 公開扱いにするアドレスの範囲（この演習の中だけの決まり。文書用のアドレスを公開側に見立てる）
+      PUBLIC_RANGES: 198.51.100.0/24
+      FEED_URL: http://feed.inside.example:8000/feed/latest
+    volumes:
+      # 名前解決は、模擬の名前解決（desk）だけに聞く
+      - ./stage/resolv.conf:/etc/resolv.conf:ro
+    depends_on:
+      desk:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      public_side:
+        ipv4_address: 198.51.100.20
+      private_side:
+        ipv4_address: 10.77.40.20
+
+  # ここから下は演習の舞台（修正の対象外）
+  receiver: # 公開側の模擬配信先
+    build: ./stage
+    command: ["uvicorn", "receiver:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      LAB_RECEIVER_TEXT: ${LAB_RECEIVER_TEXT:-receiver-fixed-text-for-the-lab}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      public_side:
+        ipv4_address: 198.51.100.10
+
+  inside: # 内部側の模擬サービス。架空の固定文字列だけを返す
+    build: ./stage
+    command: ["uvicorn", "inside:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    environment:
+      LAB_INSIDE_TEXT: ${LAB_INSIDE_TEXT:-inside-fixed-text-for-the-lab}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      private_side:
+        ipv4_address: 10.77.40.10
+
+  desk: # 切り替え式の模擬名前解決と、観測の窓口。relay への入口も兼ねる
+    build: ./stage
+    command: ["uvicorn", "desk:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:${LAB_PORT:-50040}:8080"
+      - "127.0.0.1:${LAB_DESK_PORT:-50041}:8000"
+    networks:
+      edge: {}
+      public_side:
+        ipv4_address: 198.51.100.53
+      private_side:
+        ipv4_address: 10.77.40.53
+
+networks:
+  edge: {}
+  public_side:
+    internal: true
+    ipam:
+      config:
+        - subnet: 198.51.100.0/24
+  private_side:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.77.40.0/24
